@@ -5,48 +5,118 @@ const STATUSES = ['Новый', 'В работе', 'Ожидает матери�
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('token'));
-  const [error, setError] = useState('');
+  const [role, setRole] = useState(localStorage.getItem('role'));
 
-  async function login(e) {
+  function logout() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('role');
+    setToken(null);
+    setRole(null);
+  }
+
+  if (!token) {
+    return <AuthForm onAuth={(t, r) => { setToken(t); setRole(r); }} />;
+  }
+  return <OrdersPage token={token} role={role} onLogout={logout} />;
+}
+
+function AuthForm({ onAuth }) {
+  const [mode, setMode] = useState('login');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  async function submit(e) {
     e.preventDefault();
-    const form = new FormData(e.target);
+    setError('');
+    setMessage('');
+    const body = Object.fromEntries(new FormData(e.target).entries());
     try {
-      const data = await apiFetch('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
-      });
-      localStorage.setItem('token', data.token);
-      setToken(data.token);
+      if (mode === 'register') {
+        await apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify(body) });
+        setMessage('Регистрация успешна, теперь войдите');
+        setMode('login');
+      } else {
+        const data = await apiFetch('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email: body.email, password: body.password }),
+        });
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('role', data.role);
+        onAuth(data.token, data.role);
+      }
     } catch (err) {
       setError(err.message);
     }
   }
 
-  function logout() {
-    localStorage.removeItem('token');
-    setToken(null);
-  }
+  return (
+    <form onSubmit={submit} className="max-w-sm mx-auto mt-20 space-y-3 p-6 bg-white rounded shadow">
+      <h1 className="text-2xl font-bold">{mode === 'login' ? 'Вход' : 'Регистрация'}</h1>
 
-  if (!token) {
-    return (
-      <form onSubmit={login} className="max-w-sm mx-auto mt-20 space-y-3 p-6 bg-white rounded shadow">
-        <h1 className="text-2xl font-bold">Вход</h1>
-        <input name="email" placeholder="Email" className="border p-2 w-full" />
-        <input name="password" type="password" placeholder="Пароль" className="border p-2 w-full" />
-        <button className="bg-blue-600 text-white px-4 py-2 w-full rounded">Войти</button>
-        {error && <p className="text-red-600">{error}</p>}
-      </form>
-    );
-  }
+      {mode === 'register' && (
+        <input name="name" placeholder="Имя" required className="border p-2 w-full" />
+      )}
+      <input name="email" type="email" placeholder="Email" required className="border p-2 w-full" />
+      <input name="password" type="password" placeholder="Пароль (минимум 6 символов)" required className="border p-2 w-full" />
 
-  return <OrdersPage token={token} onLogout={logout} />;
+      <button className="bg-blue-600 text-white px-4 py-2 w-full rounded">
+        {mode === 'login' ? 'Войти' : 'Зарегистрироваться'}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setMessage(''); }}
+        className="border px-4 py-2 w-full rounded bg-white"
+      >
+        {mode === 'login' ? 'Регистрация' : 'Назад ко входу'}
+      </button>
+
+      {message && <p className="text-green-600">{message}</p>}
+      {error && <p className="text-red-600">{error}</p>}
+    </form>
+  );
 }
 
-function OrdersPage({ token, onLogout }) {
+function CreateOrderForm({ token, onCreated }) {
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    const body = Object.fromEntries(new FormData(e.target).entries());
+    if (!body.foreman_id) delete body.foreman_id;
+    try {
+      await apiFetch('/api/orders', { method: 'POST', body: JSON.stringify(body) }, token);
+      setMessage('Заказ создан');
+      e.target.reset();
+      onCreated();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="bg-white border p-4 mb-6 grid grid-cols-2 gap-2">
+      <h2 className="col-span-2 font-bold">Новый заказ</h2>
+      <input name="number" placeholder="Номер (например ORD-003)" required className="border p-2" />
+      <input name="title" placeholder="Название" required className="border p-2" />
+      <input name="object_address" placeholder="Адрес объекта" required className="border p-2" />
+      <input name="foreman_id" type="number" placeholder="ID прораба (необязательно)" className="border p-2" />
+      <button className="col-span-2 bg-blue-600 text-white px-4 py-2 rounded">Создать</button>
+      {message && <p className="col-span-2 text-green-600">{message}</p>}
+      {error && <p className="col-span-2 text-red-600">{error}</p>}
+    </form>
+  );
+}
+
+function OrdersPage({ token, role, onLogout }) {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [orders, setOrders] = useState([]);
   const [error, setError] = useState('');
+  const canCreate = role === 'manager' || role === 'admin';
 
   async function load() {
     try {
@@ -72,7 +142,6 @@ function OrdersPage({ token, onLogout }) {
     }
   }
 
-  // Загружаем список при входе и при смене страницы
   useEffect(() => {
     load();
   }, [page]);
@@ -80,9 +149,11 @@ function OrdersPage({ token, onLogout }) {
   return (
     <div className="max-w-5xl mx-auto p-6">
       <div className="flex justify-between items-center mb-4">
-        <h1 className="text-2xl font-bold">Заказы</h1>
+        <h1 className="text-2xl font-bold">Заказы <span className="text-sm font-normal text-gray-500">({role})</span></h1>
         <button onClick={onLogout} className="text-sm underline">Выйти</button>
       </div>
+
+      {canCreate && <CreateOrderForm token={token} onCreated={load} />}
 
       <div className="flex gap-2 mb-4">
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="border p-2">

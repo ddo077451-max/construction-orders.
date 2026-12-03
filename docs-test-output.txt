@@ -1,0 +1,12 @@
+
+> construction-orders-backend@1.0.0 test
+> jest
+
+PASS tests/statuses.test.js
+PASS tests/orders.api.test.js
+
+Test Suites: 2 passed, 2 total
+Tests:       5 passed, 5 total
+Snapshots:   0 total
+Time:        1.472 s, estimated 2 s
+Ran all test suites.

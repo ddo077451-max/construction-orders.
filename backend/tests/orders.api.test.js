@@ -1,5 +1,7 @@
+require('dotenv').config();
 const request = require('supertest');
 const app = require('../src/app');
+const pool = require('../src/db');
 
 describe('API заказов', () => {
   let token;
@@ -9,6 +11,10 @@ describe('API заказов', () => {
       .post('/api/auth/login')
       .send({ email: 'manager@test.ru', password: '123456' });
     token = res.body.token;
+  });
+
+  afterAll(async () => {
+    await pool.end();
   });
 
   test('без токена возвращает 401', async () => {

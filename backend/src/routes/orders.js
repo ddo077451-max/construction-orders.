@@ -84,8 +84,8 @@ router.post('/', requireRole('manager', 'admin'), async (req, res) => {
     );
     res.status(201).json(rows[0]);
   } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Такой номер уже есть' });
-    res.status(500).json({ error: 'Ошибка сервера' });
+        if (e.code === '23503') return res.status(400).json({ error: 'Прораб с таким ID не найден' });
+	res.status(500).json({ error: 'Ошибка сервера' });
   }
 });
 
